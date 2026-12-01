@@ -1606,3 +1606,131 @@ body, h1, h2, h3, .brand h1, .modal h2, .editor h2,
   letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums;
 }
+/* ============================================================
+   CAPA: RELIEVE DE DÍAS (sombra sutil en casillas)
+   - Añade profundidad sin tocar el sistema de colores de festivos.
+   - Reversible: eliminar este bloque restaura el aspecto anterior.
+   ============================================================ */
+.dia:not(.vacio) {
+  background-image: linear-gradient(180deg,
+    rgba(255, 255, 255, 0.55) 0%,
+    rgba(255, 255, 255, 0) 60%);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.08),
+    0 2px 6px rgba(15, 23, 42, 0.04),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.06);
+  transition: transform 0.12s var(--ease),
+              box-shadow 0.15s var(--ease),
+              border-color 0.15s var(--ease);
+}
+.dia:not(.vacio):hover {
+  transform: scale(1.08) translateY(-1px);
+  box-shadow:
+    0 4px 10px rgba(15, 23, 42, 0.14),
+    0 1px 3px rgba(15, 23, 42, 0.08),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.08);
+}
+/* Los días con color propio (festivos/vacaciones/finde) heredan el relieve
+   pero el degradado blanco se vuelve más sutil para no alterar su tono. */
+.dia.finde:not(.vacio),
+.dia.festivo-nac,
+.dia.festivo-auto,
+.dia.festivo-local,
+.dia.vacacion {
+  background-image: linear-gradient(180deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0) 55%,
+    rgba(0, 0, 0, 0.04) 100%);
+}
+/* ============================================================
+   CAPA: REDISEÑO CUADRÍCULA (v3, 2026)
+   - Sustituye visualmente el look "2005" (celdas con borde,
+     pasteles desaturados) por estética moderna:
+     · Sin bordes entre días (uso gap + bg).
+     · Festivos como "pill" de color, no celda pintada.
+     · Estado .hoy con anillo de acento.
+   - Reversible: eliminar este bloque restaura el aspecto anterior.
+   ============================================================ */
+/* --- Paleta modernizada: valores más limpios y menos pastel --- */
+:root {
+  --c-nac:        #fecaca;
+  --c-nac-text:   #7f1d1d;
+  --c-auto:       #fed7aa;
+  --c-auto-text:  #7c2d12;
+  --c-local:      #fde68a;   /* antes #f7ff3c (chillón) */
+  --c-local-text: #713f12;
+  --c-vac:        #ddd6fe;
+  --c-vac-text:   #4c1d95;
+  --accent:       #3b82f6;
+  --accent-text:  #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --c-local:      #a16207;
+    --c-local-text: #fef3c7;
+    --accent:       #60a5fa;
+    --accent-text:  #0c4a6e;
+  }
+}
+/* --- Cuadrícula con aire entre celdas --- */
+.mes-grid { gap: 4px; }
+/* --- Base del día: sin borde, con relieve mínimo --- */
+.dia {
+  border: none;
+  background: var(--bg-elev);
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.dia.finde {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  box-shadow: none;
+}
+.dia:not(.vacio):hover {
+  transform: translateY(-1px) scale(1.06);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14);
+  z-index: 2;
+}
+/* --- Festivos: dejamos de pintar la celda entera y usamos píldora --- */
+.dia.festivo-nac,
+.dia.festivo-auto,
+.dia.festivo-local,
+.dia.vacacion {
+  background: var(--bg-elev);
+  color: var(--text);
+  border: none;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+.dia.festivo-nac::after,
+.dia.festivo-auto::after,
+.dia.festivo-local::after,
+.dia.vacacion::after {
+  content: "";
+  position: absolute;
+  left: 6px; right: 6px; bottom: 4px;
+  height: 3px;
+  border-radius: 999px;
+}
+.dia.festivo-nac::after   { background: var(--c-nac); }
+.dia.festivo-auto::after  { background: var(--c-auto); }
+.dia.festivo-local::after { background: var(--c-local); }
+.dia.vacacion::after      { background: var(--c-vac); }
+/* --- Hoy: anillo de acento --- */
+.dia.hoy {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  font-weight: 700;
+  color: var(--accent);
+}
+/* --- Nombres de días: más finos y coherentes --- */
+.dia-nombre {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+  padding: 0.35rem 0 0.4rem;
+}
