@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <title>Calendario Laboral España · 2027</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <h1>Calendario Laboral</h1>
+      <div class="year-nav" role="group" aria-label="Selector de año">
+        <button type="button" class="year-btn" id="btn-year-prev" aria-label="Año anterior">◀</button>
+        <select id="year-select" class="year-select" aria-label="Año del calendario">
+          <option value="2026">2026</option>
+          <option value="2027" selected>2027</option>
+          <option value="2028">2028</option>
+          <option value="2029">2029</option>
+          <option value="2030">2030</option>
+        </select>
+        <button type="button" class="year-btn" id="btn-year-next" aria-label="Año siguiente">▶</button>
+      </div>
+    </div>
+    <nav class="actions">
+      <button class="btn" data-open="modal-festivos">Festivos</button>
+      <button class="btn" data-open="modal-horario">Horario</button>
+    </nav>
+  </header>
+  <main class="container">
+    <!-- PERFILES GUARDADOS -->
+    <section class="profiles-bar">
+      <label for="saved-profiles" class="profiles-label">Mis calendarios</label>
+      <select id="saved-profiles" class="profiles-select">
+        <option value="">— sin guardar —</option>
+      </select>
+      <button class="btn" id="btn-profile-save">Guardar como…</button>
+      <button class="btn" id="btn-profile-update" disabled>Actualizar</button>
+      <button class="btn btn-danger" id="btn-profile-delete" disabled>Eliminar</button>
+      <button class="btn" id="btn-export">Exportar</button>
+      <button class="btn" id="btn-import">Importar</button>
+      <input type="file" id="file-import" accept="application/json,.json" hidden>
+
+    </section>
+    <!-- RESUMEN -->
+    <section class="resumen">
+      <div class="card">
+        <span class="card-label">Días laborables</span>
+        <span class="card-value" id="total-laborables">—</span>
+      </div>
+      <div class="card">
+        <span class="card-label">Horas teóricas</span>
+        <span class="card-value" id="total-horas-teoricas">—</span>
+      </div>
+      <div class="card">
+        <span class="card-label">Vacaciones</span>
+        <span class="card-value" id="total-vacaciones-horas">—</span>
+      </div>
+      <div class="card card-primary">
+        <span class="card-label">Horas efectivas</span>
+        <span class="card-value" id="total-horas-efectivas">—</span>
+      </div>
+    </section>
+    <!-- DESGLOSE EN CASCADA -->
+    <section class="desglose" id="desglose">
+      <span class="desglose-item"><span class="desglose-lbl">Base anual</span><span class="desglose-val" id="d-base">—</span></span>
+      <span class="desglose-sep">−</span>
+      <span class="desglose-item"><span class="desglose-lbl">Fest. nac.</span><span class="desglose-val" id="d-nac">—</span></span>
+      <span class="desglose-sep">−</span>
+      <span class="desglose-item"><span class="desglose-lbl">Fest. auto.</span><span class="desglose-val" id="d-auto">—</span></span>
+      <span class="desglose-sep">−</span>
+      <span class="desglose-item"><span class="desglose-lbl">Fest. locales</span><span class="desglose-val" id="d-local">—</span></span>
+      <span class="desglose-sep">−</span>
+      <span class="desglose-item"><span class="desglose-lbl">Vacaciones</span><span class="desglose-val" id="d-vac">—</span></span>
+      <span class="desglose-sep">−</span>
+      <span class="desglose-item"><span class="desglose-lbl">Puentes/conv.</span><span class="desglose-val" id="d-extra">—</span></span>
+      <span class="desglose-sep">−</span>
+      <span class="desglose-item"><span class="desglose-lbl">Días personales</span><span class="desglose-val" id="d-personal">—</span></span>
+      <span class="desglose-sep">=</span>
+      <span class="desglose-item desglose-final"><span class="desglose-lbl">Efectivas</span><span class="desglose-val" id="d-final">—</span></span>
+    </section>
+    <!-- LEYENDA -->
+    <section class="leyenda">
+      <span class="leg-item"><span class="sw sw-laborable"></span>Laborable</span>
+      <span class="leg-item"><span class="sw sw-finde"></span>Fin de semana</span>
+      <span class="leg-item"><span class="sw sw-nac"></span>Nacional</span>
+      <span class="leg-item"><span class="sw sw-auto"></span>Autonómico</span>
+      <span class="leg-item"><span class="sw sw-local"></span>Local</span>
+      <span class="leg-item"><span class="sw sw-vac"></span>Vacaciones</span>
+    </section>
+    <!-- LAYOUT: CALENDARIO + PANEL LATERAL -->
+    <div class="cal-layout">
+    <!-- CALENDARIO -->
+    <section id="meses-container" class="meses"></section>
+    <!-- PANEL LATERAL: VACACIONES / CONVENIO / ASUNTOS -->
+    <aside class="panel-vac">
+      <section class="panel-convenio">
+        <h2 class="panel-vac-title">Jornada anual</h2>
+        <label for="input-horas-convenio">Horas de convenio (año)</label>
+        <input type="number" id="input-horas-convenio" min="0" step="any" placeholder="Ej: 1764" inputmode="numeric" />
+        <p class="field-hint">Horas anuales que marca tu convenio. Si no lo sabes, déjalo vacío.</p>
+        <div class="convenio-result" id="convenio-result" hidden>
+          <span class="convenio-diff" id="convenio-diff">—</span>
+          <span class="convenio-who" id="convenio-who"></span>
+        </div>
+      </section>
+      <h2 class="panel-vac-title">Ausencias</h2>
+      <p class="field-hint">Haz clic en uno o varios días del calendario. Aparecerá un menú para asignarlos. Vuelve a clicar un día marcado para quitarlo.</p>
+      <div class="vac-counter-group">
+        <div class="vac-counter"><span class="vc-lbl">Vacaciones</span><span class="vc-val" id="vacation-count">0 días</span></div>
+        <div class="vac-counter"><span class="vc-lbl">Puentes / convenio</span><span class="vc-val" id="extra-count">0 días</span></div>
+        <div class="vac-counter"><span class="vc-lbl">Días personales</span><span class="vc-val" id="personal-count">0 días</span></div>
+      </div>
+      <div class="vac-buttons">
+        <button class="btn btn-danger" id="clear-vacations">Borrar vacaciones</button>
+        <button class="btn btn-danger" id="clear-extras">Borrar puentes</button>
+        <button class="btn btn-danger" id="clear-personal">Borrar personales</button>
+      </div>
+      <section class="panel-festivos">
+        <h2 class="panel-vac-title">Festivos</h2>
+        <p class="field-hint">Desmarca un festivo para quitarlo del calendario. Los locales se gestionan en el panel &laquo;Festivos&raquo;.</p>
+        <div id="lista-festivos" class="lista-festivos"></div>
+        <div class="festivos-actions">
+          <button class="btn" id="btn-restaurar-festivos">Restaurar todos</button>
+        </div>
+        <h3 class="panel-vac-subtitle">Añadir festivo extra</h3>
+        <div class="festivo-extra-form">
+          <input type="date" id="extra-fecha" min="2027-01-01" max="2027-12-31" aria-label="Fecha del festivo extra">
+          <input type="text" id="extra-nombre" placeholder="Nombre (opcional)" aria-label="Nombre del festivo extra" maxlength="60">
+          <button class="btn btn-primary" id="btn-add-extra" type="button">Añadir</button>
+        </div>
+        <div id="lista-extras" class="lista-extras"></div>
+      </section>
+    </aside>
+    </div><!-- /.cal-layout -->
+  </main>
+  <!-- ============ MODAL: FESTIVOS ============ -->
+  <div class="modal" id="modal-festivos" aria-hidden="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-inner" role="dialog" aria-labelledby="titulo-festivos">
+      <header class="modal-header">
+        <h2 id="titulo-festivos">Festivos</h2>
+        <button class="btn-close" data-close aria-label="Cerrar">×</button>
+      </header>
+      <div class="modal-body">
+        <div class="field">
+          <label for="ccaa">Comunidad autónoma</label>
+          <select id="ccaa">
+            <option>Andalucía</option>
+            <option>Aragón</option>
+            <option>Asturias</option>
+            <option>Illes Balears</option>
+            <option>Canarias</option>
+            <option>Cantabria</option>
+            <option>Castilla-La Mancha</option>
+            <option>Castilla y León</option>
+            <option>Cataluña</option>
+            <option>Extremadura</option>
+            <option>Galicia</option>
+            <option>Com. de Madrid</option>
+            <option>Región de Murcia</option>
+            <option>C. Foral Navarra</option>
+            <option>País Vasco</option>
+            <option>La Rioja</option>
+            <option>Comunitat Valenciana</option>
+            <option>Ciudad de Ceuta</option>
+            <option>Ciudad de Melilla</option>
+          </select>
+          <p class="field-hint">Aplican los nacionales + los de tu comunidad.</p>
+        </div>
+        <div class="field">
+          <label>Festivos del año</label>
+          <button type="button" class="btn" id="btn-open-editor-festivos">Abrir editor de festivos…</button>
+          <p class="field-hint">Añade, edita o elimina nacionales, autonómicos y locales. Se guardan en tu perfil.</p>
+        </div>
+        <!-- Inputs antiguos ocultos: mantienen compatibilidad mientras el editor sustituye su función -->
+        <div hidden aria-hidden="true">
+          <input type="date" id="local1" min="2027-01-01" max="2027-12-31">
+          <input type="date" id="local2" min="2027-01-01" max="2027-12-31">
+        </div>
+      </div>
+      <footer class="modal-footer">
+        <button class="btn btn-primary" data-close>Guardar</button>
+      </footer>
+    </div>
+  </div>
+  <!-- ============ MODAL: HORARIO ============ -->
+  <div class="modal" id="modal-horario" aria-hidden="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-inner modal-wide" role="dialog" aria-labelledby="titulo-horario">
+      <header class="modal-header">
+        <h2 id="titulo-horario">Horario semanal</h2>
+        <button class="btn-close" data-close aria-label="Cerrar">×</button>
+      </header>
+      <div class="modal-body">
+        <div class="temp-tabs" role="tablist" aria-label="Temporada del horario">
+          <button type="button" class="temp-tab active" data-temp="invierno" role="tab" aria-selected="true">Invierno</button>
+          <button type="button" class="temp-tab" data-temp="verano" role="tab" aria-selected="false">Verano</button>
+        </div>
+        <div class="verano-config">
+          <label class="verano-toggle">
+            <input type="checkbox" id="verano-enabled">
+            <span>Usar horario de verano en estas fechas</span>
+          </label>
+          <div class="verano-range">
+            <label>Desde <input type="date" id="verano-desde" min="2027-01-01" max="2027-12-31"></label>
+            <label>Hasta <input type="date" id="verano-hasta" min="2027-01-01" max="2027-12-31"></label>
+          </div>
+          <p class="field-hint">Fuera de este rango se usará el horario de invierno.</p>
+        </div>
+        <p class="field-hint">Marca los días que trabajas. Si tu jornada es partida (mañana + tarde), activa el interruptor.</p>
+        <div id="schedule-list" class="schedule-list"></div>
+        <div class="field" style="margin-top:1rem;">
+          <button type="button" id="btn-aplicar-todos" class="btn">Aplicar este horario a todos los días laborables</button>
+          <p class="field-hint">Copia el horario del primer día marcado al resto de días activos. Útil si trabajas el mismo horario todos los días.</p>
+        </div>
+      </div>
+      <footer class="modal-footer">
+        <button class="btn btn-primary" data-close>Listo</button>
+      </footer>
+    </div>
+  </div>
+  <!-- ============ MODAL: VACACIONES ============ -->
+  <div id="day-menu" class="day-menu" hidden>
+    <div class="day-menu-title"></div>
+    <div class="day-menu-options">
+      <button class="day-menu-opt" data-assign="vacation">Vacaciones</button>
+      <button class="day-menu-opt" data-assign="extra">Puente / convenio</button>
+      <button class="day-menu-opt" data-assign="personal">Días personales</button>
+      <button class="day-menu-opt day-menu-remove" data-assign="none">Quitar</button>
+    </div>
+  </div>
+  <!-- ============ MODAL: EDITOR DE FESTIVOS ============ -->
+  <div class="modal" id="modal-editor-festivos" aria-hidden="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-inner modal-wide" role="dialog" aria-labelledby="titulo-editor-festivos">
+      <header class="modal-header">
+        <h2 id="titulo-editor-festivos">Editor de festivos</h2>
+        <button class="btn-close" data-close aria-label="Cerrar">×</button>
+      </header>
+      <div class="modal-body">
+        <div class="temp-tabs" role="tablist" aria-label="Tipo de festivo">
+          <button type="button" class="temp-tab active" data-tab-fest="nac" role="tab" aria-selected="true">Nacionales</button>
+          <button type="button" class="temp-tab" data-tab-fest="auto" role="tab" aria-selected="false">Autonómicos</button>
+          <button type="button" class="temp-tab" data-tab-fest="loc" role="tab" aria-selected="false">Locales</button>
+        </div>
+        <p class="field-hint" id="ef-hint">Festivos nacionales para el año <span id="ef-year">2027</span>.</p>
+        <div class="field">
+          <label for="ef-fecha">Fecha</label>
+          <div class="field-grid">
+            <input type="date" id="ef-fecha" min="2000-01-01" max="2100-12-31">
+            <input type="text" id="ef-nombre" placeholder="Nombre (opcional)" maxlength="60">
+            <button type="button" class="btn btn-primary" id="btn-ef-add">Añadir</button>
+          </div>
+        </div>
+        <div id="ef-lista" class="ef-list"></div>
+      </div>
+      <footer class="modal-footer">
+        <button type="button" class="btn" id="btn-ef-reset">Restaurar catálogo</button>
+        <button type="button" class="btn btn-primary" data-close>Cerrar</button>
+      </footer>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
