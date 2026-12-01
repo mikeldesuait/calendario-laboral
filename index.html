@@ -120,21 +120,7 @@
         <button class="btn btn-danger" id="clear-extras">Borrar puentes</button>
         <button class="btn btn-danger" id="clear-personal">Borrar personales</button>
       </div>
-      <section class="panel-festivos">
-        <h2 class="panel-vac-title">Festivos</h2>
-        <p class="field-hint">Desmarca un festivo para quitarlo del calendario. Los locales se gestionan en el panel &laquo;Festivos&raquo;.</p>
-        <div id="lista-festivos" class="lista-festivos"></div>
-        <div class="festivos-actions">
-          <button class="btn" id="btn-restaurar-festivos">Restaurar todos</button>
-        </div>
-        <h3 class="panel-vac-subtitle">Añadir festivo extra</h3>
-        <div class="festivo-extra-form">
-          <input type="date" id="extra-fecha" min="2027-01-01" max="2027-12-31" aria-label="Fecha del festivo extra">
-          <input type="text" id="extra-nombre" placeholder="Nombre (opcional)" aria-label="Nombre del festivo extra" maxlength="60">
-          <button class="btn btn-primary" id="btn-add-extra" type="button">Añadir</button>
-        </div>
-        <div id="lista-extras" class="lista-extras"></div>
-      </section>
+      <section class="compensas-panel" id="compensas-panel" aria-live="polite"></section>
     </aside>
     </div><!-- /.cal-layout -->
   </main>

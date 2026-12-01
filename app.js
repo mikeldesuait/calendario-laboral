@@ -147,6 +147,8 @@ function defaultState() {
     horasConvenio: null,
     festivosQuitados: [],
     festivosExtra: [],
+    aplicarCompensacionFestivos: true,
+    diasCompensacion: {},
     // --- Editor de festivos (listas editables por perfil) ---
     festivosYear: 2027,
     festivosNacionales: seedFestivosNacionales(),
@@ -229,6 +231,8 @@ function loadState() {
       horasConvenio: hc,
       festivosQuitados,
       festivosExtra,
+      aplicarCompensacionFestivos: parsed.aplicarCompensacionFestivos !== false,
+      diasCompensacion: (parsed.diasCompensacion && typeof parsed.diasCompensacion === "object") ? parsed.diasCompensacion : {},
       festivosYear,
       festivosNacionales,
       festivosAutonomicos,
@@ -662,6 +666,19 @@ function renderCalendar() {
           el.classList.add('personal');
           el.title = 'Días personales';
         }
+        // Marca de compensación por festivo solapado con descanso semanal (SAN abr-2026, doctrina TS).
+        if (!festivos.has(iso) && !vacations.has(iso) && !extras.has(iso) && !personals.has(iso)) {
+          const _comp = typeof compensacionesDelAño === "function" ? compensacionesDelAño() : null;
+          if (_comp) {
+            let _esCompensa = false;
+            _comp.forEach(v => { if (v === iso) _esCompensa = true; });
+            if (_esCompensa) {
+              el.classList.add("compensa");
+              const _origen = typeof festivoOrigenDeCompensa === "function" ? festivoOrigenDeCompensa(iso) : null;
+              el.title = _origen ? `Descanso compensatorio (festivo solapado ${_origen})` : "Descanso compensatorio";
+            }
+          }
+        }
         row.appendChild(el);
       });
       grid.appendChild(row);
@@ -852,7 +869,7 @@ function attachEvents() {
       lista[idx][role] = el.value;
     }
     saveState();
-    renderScheduleList(); // re-render para reflejar split/off
+    if (role === "enabled" || role === "split") renderScheduleList(); // solo cuando cambia la estructura de la fila
     recalcular();
   });
   // --- Pestañas invierno / verano ---
@@ -1296,6 +1313,8 @@ function applyProfileToActive(profile) {
     personalDays: Array.isArray(d.personalDays) ? d.personalDays.slice() : [],
     festivosQuitados: Array.isArray(d.festivosQuitados) ? d.festivosQuitados.filter(x => typeof x === 'string') : [],
     festivosExtra: Array.isArray(d.festivosExtra) ? d.festivosExtra.filter(x => x && typeof x.fecha === 'string').map(x => ({ fecha: x.fecha, nombre: String(x.nombre || 'Festivo') })) : [],
+    aplicarCompensacionFestivos: d.aplicarCompensacionFestivos !== false,
+    diasCompensacion: (d.diasCompensacion && typeof d.diasCompensacion === "object") ? d.diasCompensacion : {},
   };
   state._tempActiva = 'invierno';
   saveState();
@@ -1462,8 +1481,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   attachYearNavEvents();
   renderScheduleList();
-  renderCalendar();
-  recalcular();
+  refrescarTodo();
   attachEvents();
   attachModalEvents();
   attachTooltips();
@@ -1686,6 +1704,7 @@ function refrescarTodo() {
   saveState();
   if (typeof renderCalendar === 'function') renderCalendar();
   if (typeof recalcular === 'function') recalcular();
+  if (typeof renderCompensasPanel === "function") renderCompensasPanel();
 }
 function attachFestivosPanelEvents() {
   const cont = document.getElementById('lista-festivos');
@@ -1752,4 +1771,201 @@ function attachFestivosPanelEvents() {
       renderFestivosPanel();
     });
   }
+}
+// ============================================================
+// PANEL VISUAL: FESTIVOS SOLAPADOS CON DESCANSO SEMANAL
+// ============================================================
+// Muestra, para el año activo, cuántos festivos han caído en día de
+// descanso semanal (sábado o domingo) y cuántos días adicionales de
+// descanso corresponden a disfrutar en los 14 días siguientes a cada
+// festivo causante (doctrina TS + SAN sector Contact Center, abril-2026).
+// ============================================================
+// COMPENSACIÓN POR FESTIVO SOLAPADO CON DESCANSO SEMANAL
+// (doctrina STS 570/2022, 372/2025 y SAN abr-2026 Contact Center)
+// ------------------------------------------------------------
+// Regla: si un festivo cae en un día NO laborable según el horario
+// (típicamente sábado o domingo), se compensa con un día laborable
+// dentro de los 14 días naturales siguientes al festivo.
+// ============================================================
+// Caché por año para no recalcular en cada render.
+let _compensasCache = { year: null, sig: null, map: new Map() };
+// Devuelve el array de configuración semanal a usar para una fecha ISO,
+// teniendo en cuenta horario de verano si está activado y la fecha cae
+// dentro de su ventana.
+function _scheduleParaFecha(iso) {
+  const invierno = Array.isArray(state.schedule) ? state.schedule : [];
+  if (!state.veranoEnabled) return invierno;
+  const desde = state.veranoDesde;
+  const hasta = state.veranoHasta;
+  if (typeof desde !== 'string' || typeof hasta !== 'string') return invierno;
+  // Comparación lexicográfica válida con ISO yyyy-mm-dd
+  if (iso >= desde && iso <= hasta && Array.isArray(state.scheduleSummer)) {
+    return state.scheduleSummer;
+  }
+  return invierno;
+}
+// Índice de día de la semana para fecha ISO (0=lunes … 6=domingo).
+function _idxDiaISO(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const jsDay = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=domingo
+  return (jsDay + 6) % 7; // 0=lunes
+}
+// ¿Es día laborable según el horario vigente para esa fecha?
+function _esLaborable(iso) {
+  const sched = _scheduleParaFecha(iso);
+  const idx = _idxDiaISO(iso);
+  const cfg = sched[idx];
+  if (!cfg) return false;
+  if (!cfg.enabled) return false;
+  // Si tiene horas efectivas > 0, es laborable.
+  return horasDia(cfg) > 0;
+}
+// Suma n días a una fecha ISO.
+function _addDias(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + n);
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+// Clave de firma para invalidar la caché cuando cambia algo relevante.
+function _firmaCompensas() {
+  try {
+    const base = {
+      y: currentYear,
+      cc: state.ccaa,
+      q: state.festivosQuitados,
+      ex: (state.festivosExtra || []).map(f => f.fecha).sort(),
+      nac: (state.festivosNacionales || []).map(f => f.fecha).sort(),
+      aut: (state.festivosAutonomicos && state.festivosAutonomicos[state.ccaa]
+              ? state.festivosAutonomicos[state.ccaa].map(f => f.fecha).sort() : []),
+      loc: (state.festivosLocales || []).map(f => f.fecha).sort(),
+      sch: state.schedule,
+      schS: state.scheduleSummer,
+      vEn: state.veranoEnabled === true,
+      vD: state.veranoDesde,
+      vH: state.veranoHasta,
+    };
+    return JSON.stringify(base);
+  } catch { return String(Date.now()); }
+}
+// Calcula el mapa festivo → día compensatorio para el año actual.
+// Solo considera festivos que caen en día NO laborable (según horario).
+// El día compensatorio es el primer día laborable libre dentro de los
+// 14 días siguientes al festivo, excluyendo otros festivos y otros días
+// ya asignados como compensación.
+function calcularCompensacionesFestivos() {
+  const festivos = applyAllFestivos(); // Set de ISO del año actual
+  const festivosList = Array.from(festivos).sort();
+  // Días ya ocupados por vacaciones / extras / personales → no se proponen.
+  const ocupados = new Set();
+  (state.vacations || []).forEach(iso => ocupados.add(iso));
+  (state.extraDays || []).forEach(iso => ocupados.add(iso));
+  (state.personalDays || []).forEach(iso => ocupados.add(iso));
+  // Respetar ajustes manuales previos si los hay.
+  const manuales = (state.diasCompensacion && typeof state.diasCompensacion === 'object')
+    ? state.diasCompensacion : {};
+  const manualValues = new Set(Object.values(manuales));
+  const map = new Map();
+  for (const fIso of festivosList) {
+    if (_esLaborable(fIso)) continue; // festivo en día laborable: no compensa
+    // Buscar primer día laborable libre en los 14 días siguientes.
+    let elegido = null;
+    for (let k = 1; k <= 14; k++) {
+      const cand = _addDias(fIso, k);
+      if (!cand.startsWith(String(currentYear) + '-')) continue;
+      if (festivos.has(cand)) continue;              // no proponer otro festivo
+      if (!_esLaborable(cand)) continue;             // debe ser laborable
+      if (ocupados.has(cand)) continue;              // no chocar con vacaciones/extras
+      if (manualValues.has(cand) && manuales[fIso] !== cand) continue; // reservado
+      elegido = cand;
+      break;
+    }
+    // Si hay ajuste manual explícito, tiene prioridad.
+    if (manuales[fIso]) elegido = manuales[fIso];
+    if (elegido) map.set(fIso, elegido);
+  }
+  return map;
+}
+// Devuelve el Map de compensaciones del año, usando caché.
+function compensacionesDelAño() {
+  const firma = _firmaCompensas();
+  if (_compensasCache.year === currentYear && _compensasCache.sig === firma) {
+    return _compensasCache.map;
+  }
+  const map = calcularCompensacionesFestivos();
+  _compensasCache = { year: currentYear, sig: firma, map };
+  return map;
+}
+// Dado un día compensatorio (ISO), devuelve el festivo que lo origina.
+function festivoOrigenDeCompensa(iso) {
+  if (!iso) return null;
+  const map = compensacionesDelAño();
+  for (const [f, c] of map.entries()) {
+    if (c === iso) return f;
+  }
+  return null;
+}
+// Permite fijar manualmente la compensación de un festivo.
+// Pasar null para borrar el ajuste manual (vuelve al cálculo automático).
+function setDiasCompensacion(festivoIso, compensaIso) {
+  if (!festivoIso) return;
+  if (!state.diasCompensacion || typeof state.diasCompensacion !== 'object') {
+    state.diasCompensacion = {};
+  }
+  if (compensaIso === null || compensaIso === undefined) {
+    delete state.diasCompensacion[festivoIso];
+  } else {
+    state.diasCompensacion[festivoIso] = compensaIso;
+  }
+  _compensasCache = { year: null, sig: null, map: new Map() };
+  saveState();
+}
+function renderCompensasPanel() {
+  const cont = document.getElementById('compensas-panel');
+  if (!cont) return;
+  // Si el usuario ha desactivado la compensación, no mostramos panel.
+  if (state.aplicarCompensacionFestivos === false) {
+    cont.innerHTML = '';
+    return;
+  }
+  const map = compensacionesDelAño();
+  const total = map.size;
+  if (total === 0) {
+    cont.innerHTML = '';
+    return;
+  }
+  const fmtDia = (iso) => {
+    if (!iso) return '';
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y}`;
+  };
+  const items = Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  cont.innerHTML = '';
+  const h3 = document.createElement('h3');
+  h3.textContent = `Festivos solapados con descanso semanal · ${currentYear}`;
+  cont.appendChild(h3);
+  const p = document.createElement('p');
+  p.className = 'cp-resumen';
+  p.innerHTML = `<strong>${total} festivo${total === 1 ? '' : 's'} solapado${total === 1 ? '' : 's'}</strong> ` +
+    `→ <strong>${total} día${total === 1 ? '' : 's'} de descanso</strong> ` +
+    `en los 14 días siguientes a cada uno.`;
+  cont.appendChild(p);
+  const ul = document.createElement('ul');
+  ul.className = 'cp-lista';
+  items.forEach(([festivoIso, compensaIso]) => {
+    const li = document.createElement('li');
+    li.innerHTML =
+      `<span class="cp-festivo">Festivo ${fmtDia(festivoIso)}</span>` +
+      `<span class="cp-flecha">→</span>` +
+      `<span class="cp-compensa">${fmtDia(compensaIso)}</span>`;
+    ul.appendChild(li);
+  });
+  cont.appendChild(ul);
+  const nota = document.createElement('p');
+  nota.className = 'cp-nota';
+  nota.textContent = 'Los días con "+" son los descansos compensatorios propuestos. Ajústalos a tu convenio.';
+  cont.appendChild(nota);
 }

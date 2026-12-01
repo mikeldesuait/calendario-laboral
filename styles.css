@@ -1190,10 +1190,8 @@ select:focus, input[type="date"]:focus, input[type="time"]:focus {
 .ef-item .ef-del {
   padding: 4px 10px;
   font-size: 0.75rem;
-:root {
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-display: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
 }
+/* ============================================================================
    VANGUARD 2.0 · rediseño visual real (capa aditiva, reversible)
    Objetivo: sensación de app moderna 2026 · jerarquía, aire, tipografía, color
    No toca HTML ni JS · solo reordena y eleva lo existente
@@ -1653,21 +1651,21 @@ body, h1, h2, h3, .brand h1, .modal h2, .editor h2,
    ============================================================ */
 /* --- Paleta modernizada: valores más limpios y menos pastel --- */
 :root {
-  --c-nac:        #fecaca;
+  --c-nac:        #ff9a9a;
   --c-nac-text:   #7f1d1d;
-  --c-auto:       #fed7aa;
+  --c-auto:       #fbbf7e;
   --c-auto-text:  #7c2d12;
-  --c-local:      #fde68a;   /* antes #f7ff3c (chillón) */
-  --c-local-text: #713f12;
-  --c-vac:        #ddd6fe;
+  --c-local:      #facc15;
+  --c-local-text: #422006;
+  --c-vac:        #c4b5fd;
   --c-vac-text:   #4c1d95;
   --accent:       #3b82f6;
   --accent-text:  #ffffff;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --c-local:      #a16207;
-    --c-local-text: #fef3c7;
+    --c-local:      #eab308;
+    --c-local-text: #1c1200;
     --accent:       #60a5fa;
     --accent-text:  #0c4a6e;
   }
@@ -1699,26 +1697,21 @@ body, h1, h2, h3, .brand h1, .modal h2, .editor h2,
 .dia.festivo-auto,
 .dia.festivo-local,
 .dia.vacacion {
-  background: var(--bg-elev);
-  color: var(--text);
   border: none;
-  font-weight: 500;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
+.dia.festivo-nac   { background: var(--c-nac);   color: var(--c-nac-text); }
+.dia.festivo-auto  { background: var(--c-auto);  color: var(--c-auto-text); }
+.dia.festivo-local { background: var(--c-local); color: var(--c-local-text); }
+.dia.vacacion      { background: var(--c-vac);   color: var(--c-vac-text); }
+/* Rayita decorativa desactivada: ahora pintamos la celda entera */
 .dia.festivo-nac::after,
 .dia.festivo-auto::after,
 .dia.festivo-local::after,
 .dia.vacacion::after {
-  content: "";
-  position: absolute;
-  left: 6px; right: 6px; bottom: 4px;
-  height: 3px;
-  border-radius: 999px;
+  content: none;
 }
-.dia.festivo-nac::after   { background: var(--c-nac); }
-.dia.festivo-auto::after  { background: var(--c-auto); }
-.dia.festivo-local::after { background: var(--c-local); }
-.dia.vacacion::after      { background: var(--c-vac); }
 /* --- Hoy: anillo de acento --- */
 .dia.hoy {
   outline: 2px solid var(--accent);
@@ -1733,4 +1726,74 @@ body, h1, h2, h3, .brand h1, .modal h2, .editor h2,
   color: var(--text-muted);
   letter-spacing: 0.08em;
   padding: 0.35rem 0 0.4rem;
+}
+/* ============================================================
+   COMPENSACIÓN DE FESTIVOS SOLAPADOS CON DESCANSO SEMANAL
+   ============================================================ */
+.compensas-panel {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(212, 165, 255, 0.10);
+  border: 1px solid rgba(212, 165, 255, 0.35);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text, #eaeaea);
+}
+.compensas-panel:empty { display: none; }
+.compensas-panel h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #d4a5ff;
+}
+.compensas-panel .cp-resumen {
+  margin: 0 0 10px;
+}
+.compensas-panel .cp-resumen strong {
+  color: #f5d0ff;
+}
+.compensas-panel ul.cp-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.compensas-panel li {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.compensas-panel li .cp-flecha {
+  color: rgba(255,255,255,0.35);
+}
+.compensas-panel li .cp-festivo   { color: #ffd0d0; }
+.compensas-panel li .cp-compensa  { color: #b8ffcc; }
+.compensas-panel .cp-nota {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  color: rgba(230, 230, 230, 0.7);
+  line-height: 1.45;
+}
+/* Día del calendario marcado como compensación de un festivo solapado */
+.dia.compensa {
+  position: relative;
+  outline: 2px dashed rgba(184, 255, 204, 0.85);
+  outline-offset: -3px;
+  border-radius: 8px;
+}
+.dia.compensa::before {
+  content: "+";
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #b8ffcc;
+  opacity: 0.9;
 }
