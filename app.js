@@ -653,8 +653,9 @@ function renderCalendar() {
           else if (tipoF === 'nac') el.classList.add('festivo-nac');
           else el.classList.add('festivo-auto');
           if (!el.title) el.title = 'Festivo';
-        } else if (wd >= 5) {
-          el.classList.add('finde');
+        } else if (!_esLaborable(iso)) {
+          el.classList.add("descanso");
+          el.title = "Descanso semanal";
         }
         if (vacations.has(iso) && !festivos.has(iso)) {
           el.classList.add('vacacion');
