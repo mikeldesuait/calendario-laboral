@@ -705,21 +705,27 @@ function fmtHoras(v) {
 // ============================================================
 // CÁLCULO
 // ============================================================
+function _scheduleVigente(iso) {
+  // Devuelve el ARRAY semanal vigente para una fecha ISO:
+  // state.schedule (invierno) o state.scheduleSummer (verano) si toca.
+  const invierno = Array.isArray(state.schedule) ? state.schedule : [];
+  if (!state.veranoEnabled) return invierno;
+  const desde = state.veranoDesde;
+  const hasta = state.veranoHasta;
+  if (typeof desde !== 'string' || typeof hasta !== 'string') return invierno;
+  // Comparación lexicográfica válida con ISO yyyy-mm-dd
+  if (iso >= desde && iso <= hasta && Array.isArray(state.scheduleSummer)) {
+    return state.scheduleSummer;
+  }
+  return invierno;
+}
 function getScheduleForDate(iso) {
-  // iso: 'YYYY-MM-DD'. Devuelve la cfg del día de la semana correspondiente
+  // Devuelve la cfg del día de la semana para 'YYYY-MM-DD',
   // aplicando horario de verano si está activo y la fecha cae dentro del rango.
   const wd = weekdayIndex(new Date(
     Number(iso.slice(0,4)), Number(iso.slice(5,7)) - 1, Number(iso.slice(8,10))
   ));
-  let sched = state.schedule;
-  if (state.veranoEnabled) {
-    const desde = state.veranoDesde;
-    const hasta = state.veranoHasta;
-    if (desde && hasta && iso >= desde && iso <= hasta) {
-      sched = state.scheduleSummer || state.schedule;
-    }
-  }
-  return sched[wd];
+  return _scheduleVigente(iso)[wd];
 }
 function recalcular() {
   // contadores del modal (siempre)
@@ -1794,16 +1800,9 @@ let _compensasCache = { year: null, sig: null, map: new Map() };
 // teniendo en cuenta horario de verano si está activado y la fecha cae
 // dentro de su ventana.
 function _scheduleParaFecha(iso) {
-  const invierno = Array.isArray(state.schedule) ? state.schedule : [];
-  if (!state.veranoEnabled) return invierno;
-  const desde = state.veranoDesde;
-  const hasta = state.veranoHasta;
-  if (typeof desde !== 'string' || typeof hasta !== 'string') return invierno;
-  // Comparación lexicográfica válida con ISO yyyy-mm-dd
-  if (iso >= desde && iso <= hasta && Array.isArray(state.scheduleSummer)) {
-    return state.scheduleSummer;
-  }
-  return invierno;
+  // Alias histórico: devuelve el array semanal vigente para la fecha.
+  // Se mantiene para no tocar llamadas existentes; delega en _scheduleVigente.
+  return _scheduleVigente(iso);
 }
 // Índice de día de la semana para fecha ISO (0=lunes … 6=domingo).
 function _idxDiaISO(iso) {
