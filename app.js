@@ -805,6 +805,77 @@ function setHorasCuadrante(iso, horas) {
   if (typeof recalcular === 'function') recalcular();
   return true;
 }
+// Modal propio de horas (sustituye al prompt() nativo).
+// Devuelve Promise<{action:'set'|'clear'|'cancel', valor?:number}>.
+function pedirHoras(iso, sugerido, tieneOverride) {
+  return new Promise(resolve => {
+    const modal = document.getElementById('horas-modal');
+    const input = document.getElementById('horas-input');
+    const info  = document.getElementById('horas-info');
+    const err   = document.getElementById('horas-error');
+    const btnOk = document.getElementById('btn-horas-ok');
+    const btnClear = document.getElementById('btn-horas-clear');
+    if (!modal || !input || !info || !err || !btnOk || !btnClear) {
+      // Fallback bruto si falta el HTML
+      const r = prompt('Horas para ' + iso, String(sugerido));
+      if (r === null) return resolve({ action: 'cancel' });
+      if (r.trim() === '') return resolve({ action: 'clear' });
+      const v = Number(r.replace(',', '.'));
+      if (!isFinite(v) || v < 0 || v > 24) return resolve({ action: 'cancel' });
+      return resolve({ action: 'set', valor: v });
+    }
+    const anteriorFocus = document.activeElement;
+    info.textContent = iso + (tieneOverride ? ' · override actual' : ' · sin override');
+    input.value = String(sugerido);
+    err.style.display = 'none';
+    err.textContent = '';
+    btnClear.style.display = tieneOverride ? '' : 'none';
+    const cerrar = (resultado) => {
+      modal.setAttribute('aria-hidden', 'true');
+      document.removeEventListener('keydown', onKey, true);
+      modal.removeEventListener('click', onClick);
+      btnOk.removeEventListener('click', onOk);
+      btnClear.removeEventListener('click', onClear);
+      if (anteriorFocus && typeof anteriorFocus.focus === 'function') {
+        try { anteriorFocus.focus(); } catch (_) {}
+      }
+      resolve(resultado);
+    };
+    const validar = () => {
+      const raw = input.value.trim().replace(',', '.');
+      const v = Number(raw);
+      if (raw === '' || !isFinite(v) || v < 0 || v > 24) {
+        err.textContent = 'Introduce un número entre 0 y 24.';
+        err.style.display = '';
+        return null;
+      }
+      return v;
+    };
+    const onOk = () => {
+      const v = validar();
+      if (v === null) return;
+      cerrar({ action: 'set', valor: v });
+    };
+    const onClear = () => cerrar({ action: 'clear' });
+    const onClick = (e) => {
+      if (e.target.closest('[data-horas-close]')) cerrar({ action: 'cancel' });
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); cerrar({ action: 'cancel' }); }
+      else if (e.key === 'Enter') { e.preventDefault(); onOk(); }
+    };
+    btnOk.addEventListener('click', onOk);
+    btnClear.addEventListener('click', onClear);
+    modal.addEventListener('click', onClick);
+    document.addEventListener('keydown', onKey, true);
+    modal.setAttribute('aria-hidden', 'false');
+    // Foco y selección al abrir
+    requestAnimationFrame(() => {
+      input.focus();
+      input.select();
+    });
+  });
+}
 // ============================================================
 // CÁLCULO
 // ============================================================
@@ -1114,7 +1185,7 @@ function attachEvents() {
     dayMenu.style.top = top + 'px';
     lastAnchor = anchorEl;
   }
-  document.getElementById('meses-container').addEventListener('click', e => {
+  document.getElementById('meses-container').addEventListener('click', async e => {
     const el = e.target.closest('.dia');
     if (!el || el.classList.contains('vacio')) return;
     const iso = el.dataset.date;
@@ -1126,19 +1197,20 @@ function attachEvents() {
       const base = cfg ? horasDia(cfg) : 0;
       const actual = getHorasCuadrante(iso);
       const sugerido = actual !== null ? actual : base;
-      const nota = (actual !== null) ? '(override actual)' : '(horario semanal: ' + base + ' h)';
-      const resp = prompt(
-        'Horas para ' + iso + ' ' + nota + '.\n' +
-        'Escribe 0-24 (0 = descanso), o deja vacío y pulsa Cancelar para quitar el override.',
-        String(sugerido)
-      );
-      if (resp === null) return;
-      if (resp.trim() === '') { setHorasCuadrante(iso, null); renderCalendar(); renderCuadranteInfo(); return; }
-      const v = Number(resp.replace(',', '.'));
-      if (!isFinite(v) || v < 0 || v > 24) { alert('Valor no válido. Debe ser un número entre 0 y 24.'); return; }
-      setHorasCuadrante(iso, v);
-      renderCalendar();
-      renderCuadranteInfo();
+      const tieneOverride = actual !== null;
+      const res = await pedirHoras(iso, sugerido, tieneOverride);
+      if (res.action === 'cancel') return;
+      if (res.action === 'clear') {
+        setHorasCuadrante(iso, null);
+        renderCalendar();
+        renderCuadranteInfo();
+        return;
+      }
+      if (res.action === 'set') {
+        setHorasCuadrante(iso, res.valor);
+        renderCalendar();
+        renderCuadranteInfo();
+      }
       return;
     }
     if (pendingDays.has(iso)) {
@@ -1484,6 +1556,7 @@ function applyProfileToActive(profile) {
   renderCalendar();
   recalcular();
   if (typeof renderFestivosPanel === 'function') renderFestivosPanel();
+  if (typeof renderCompensasPanel === 'function') renderCompensasPanel();
 }
 function syncInputsFromState() {
   const selCCAA = document.getElementById('ccaa');
@@ -1614,6 +1687,8 @@ function setCurrentYear(y) {
   if (modalEd && modalEd.getAttribute('aria-hidden') === 'false') {
     if (typeof renderFestEditor === 'function') renderFestEditor();
   }
+  // Repintar panel de compensaciones para el año nuevo
+  if (typeof renderCompensasPanel === 'function') renderCompensasPanel();
 }
 function attachYearNavEvents() {
   const sel = document.getElementById('year-select');
@@ -1976,6 +2051,10 @@ function _addDias(iso, n) {
 // Clave de firma para invalidar la caché cuando cambia algo relevante.
 function _firmaCompensas() {
   try {
+    // Claves de diasCompensacion ordenadas para que la firma sea estable
+    const dc = state.diasCompensacion && typeof state.diasCompensacion === 'object'
+      ? Object.keys(state.diasCompensacion).sort().map(k => [k, state.diasCompensacion[k]])
+      : [];
     const base = {
       y: currentYear,
       cc: state.ccaa,
@@ -1990,6 +2069,14 @@ function _firmaCompensas() {
       vEn: state.veranoEnabled === true,
       vD: state.veranoDesde,
       vH: state.veranoHasta,
+      // Factores que condicionan los días "ocupados" en el cálculo
+      vac: (state.vacations || []).slice().sort(),
+      exd: (state.extraDays || []).slice().sort(),
+      per: (state.personalDays || []).slice().sort(),
+      // Ajustes manuales de compensación
+      dc,
+      // Flag de activación
+      ac: state.aplicarCompensacionFestivos,
     };
     return JSON.stringify(base);
   } catch { return String(Date.now()); }
@@ -2011,9 +2098,17 @@ function calcularCompensacionesFestivos() {
   const manuales = (state.diasCompensacion && typeof state.diasCompensacion === 'object')
     ? state.diasCompensacion : {};
   const manualValues = new Set(Object.values(manuales));
+  // Días ya asignados como compensación en esta pasada (evita que dos
+  // festivos solapados caigan en el mismo día compensado).
+  const asignados = new Set(manualValues);
   const map = new Map();
   for (const fIso of festivosList) {
     if (_esLaborable(fIso)) continue; // festivo en día laborable: no compensa
+    // Si hay ajuste manual explícito, tiene prioridad absoluta.
+    if (manuales[fIso]) {
+      map.set(fIso, manuales[fIso]);
+      continue;
+    }
     // Buscar primer día laborable libre en los 14 días siguientes.
     let elegido = null;
     for (let k = 1; k <= 14; k++) {
@@ -2022,13 +2117,14 @@ function calcularCompensacionesFestivos() {
       if (festivos.has(cand)) continue;              // no proponer otro festivo
       if (!_esLaborable(cand)) continue;             // debe ser laborable
       if (ocupados.has(cand)) continue;              // no chocar con vacaciones/extras
-      if (manualValues.has(cand) && manuales[fIso] !== cand) continue; // reservado
+      if (asignados.has(cand)) continue;             // ya cogido por otro festivo
       elegido = cand;
       break;
     }
-    // Si hay ajuste manual explícito, tiene prioridad.
-    if (manuales[fIso]) elegido = manuales[fIso];
-    if (elegido) map.set(fIso, elegido);
+    if (elegido) {
+      map.set(fIso, elegido);
+      asignados.add(elegido);
+    }
   }
   return map;
 }
@@ -2076,6 +2172,10 @@ function renderCompensasPanel() {
   }
   const map = compensacionesDelAño();
   const total = map.size;
+  // Días de descanso únicos (puede haber 2 festivos que compartan día
+  // si el usuario los ha fijado manualmente así). No contamos entradas,
+  // contamos días reales.
+  const diasUnicos = new Set(map.values()).size;
   if (total === 0) {
     cont.innerHTML = '';
     return;
@@ -2093,7 +2193,7 @@ function renderCompensasPanel() {
   const p = document.createElement('p');
   p.className = 'cp-resumen';
   p.innerHTML = `<strong>${total} festivo${total === 1 ? '' : 's'} solapado${total === 1 ? '' : 's'}</strong> ` +
-    `→ <strong>${total} día${total === 1 ? '' : 's'} de descanso</strong> ` +
+    `→ <strong>${diasUnicos} día${diasUnicos === 1 ? '' : 's'} de descanso</strong> ` +
     `en los 14 días siguientes a cada uno.`;
   cont.appendChild(p);
   const ul = document.createElement('ul');
