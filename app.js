@@ -507,12 +507,29 @@ function syncHorarioModal() {
   const chk = document.getElementById('verano-enabled');
   if (chk) chk.checked = !!state.veranoEnabled;
   refreshTempVeranoState();
+  renderCuadranteInfo();
   // Fechas
   const inD = document.getElementById('verano-desde');
   const inH = document.getElementById('verano-hasta');
   if (inD) inD.value = state.veranoDesde || '2027-06-21';
   if (inH) inH.value = state.veranoHasta || '2027-09-21';
   renderScheduleList();
+}
+function renderCuadranteInfo() {
+  const chk = document.getElementById('cuadrante-enabled');
+  const info = document.getElementById('cuadrante-info');
+  const cnt = document.getElementById('cuadrante-count');
+  if (chk) chk.checked = !!(state.cuadrante && state.cuadrante.enabled);
+  if (!info) return;
+  const y = String(currentYear);
+  const mapa = (state.cuadrante && state.cuadrante.porAño && state.cuadrante.porAño[y]) || {};
+  const n = Object.keys(mapa).length;
+  if (!state.cuadrante || !state.cuadrante.enabled) {
+    info.style.display = 'none';
+    return;
+  }
+  info.style.display = '';
+  if (cnt) cnt.textContent = String(n);
 }
 function openModal(id) {
   const m = document.getElementById(id);
@@ -1004,6 +1021,32 @@ function attachEvents() {
       recalcular();
     });
   }
+  // --- Cuadrante diario: checkbox enabled + botón limpiar ---
+  const chkCuad = document.getElementById('cuadrante-enabled');
+  if (chkCuad) {
+    chkCuad.addEventListener('change', () => {
+      if (!state.cuadrante) state.cuadrante = { enabled: false, porAño: {} };
+      state.cuadrante.enabled = chkCuad.checked;
+      saveState();
+      renderCuadranteInfo();
+      recalcular();
+    });
+  }
+  const btnLimpiarCuad = document.getElementById('btn-limpiar-cuadrante');
+  if (btnLimpiarCuad) {
+    btnLimpiarCuad.addEventListener('click', () => {
+      if (!state.cuadrante || !state.cuadrante.porAño) return;
+      const y = String(currentYear);
+      if (!state.cuadrante.porAño[y]) return;
+      const n = Object.keys(state.cuadrante.porAño[y]).length;
+      if (n === 0) { alert('No hay días de cuadrante en ' + y + '.'); return; }
+      if (!confirm('¿Borrar los ' + n + ' días de cuadrante de ' + y + '?')) return;
+      delete state.cuadrante.porAño[y];
+      saveState();
+      renderCuadranteInfo();
+      recalcular();
+    });
+  }
   // --- Botón: aplicar primer horario activo a todos los días laborables ---
   const btnAplicar = document.getElementById('btn-aplicar-todos');
   if (btnAplicar) {
@@ -1078,6 +1121,26 @@ function attachEvents() {
     if (!iso) return;
     const fest = applyAllFestivos();
     if (fest.has(iso)) return;
+    if (cuadranteActivo()) {
+      const cfg = getScheduleForDate(iso);
+      const base = cfg ? horasDia(cfg) : 0;
+      const actual = getHorasCuadrante(iso);
+      const sugerido = actual !== null ? actual : base;
+      const nota = (actual !== null) ? '(override actual)' : '(horario semanal: ' + base + ' h)';
+      const resp = prompt(
+        'Horas para ' + iso + ' ' + nota + '.\n' +
+        'Escribe 0-24 (0 = descanso), o deja vacío y pulsa Cancelar para quitar el override.',
+        String(sugerido)
+      );
+      if (resp === null) return;
+      if (resp.trim() === '') { setHorasCuadrante(iso, null); renderCalendar(); renderCuadranteInfo(); return; }
+      const v = Number(resp.replace(',', '.'));
+      if (!isFinite(v) || v < 0 || v > 24) { alert('Valor no válido. Debe ser un número entre 0 y 24.'); return; }
+      setHorasCuadrante(iso, v);
+      renderCalendar();
+      renderCuadranteInfo();
+      return;
+    }
     if (pendingDays.has(iso)) {
       pendingDays.delete(iso);
       el.classList.remove('seleccionado');

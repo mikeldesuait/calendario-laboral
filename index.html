@@ -199,6 +199,17 @@
           </div>
           <p class="field-hint">Fuera de este rango se usará el horario de invierno.</p>
         </div>
+        <div class="cuadrante-config">
+          <label class="verano-toggle">
+            <input type="checkbox" id="cuadrante-enabled">
+            <span>Usar cuadrante diario (horas concretas por día)</span>
+          </label>
+          <p class="field-hint">Si está activo, puedes fijar horas específicas para días concretos (0 = descanso). Los días sin override usan el horario semanal de arriba.</p>
+          <div class="field-hint" id="cuadrante-info" style="display:none;">
+            <strong id="cuadrante-count">0</strong> días con override este año.
+            <button type="button" id="btn-limpiar-cuadrante" class="btn" style="margin-left:.5rem;">Borrar overrides del año</button>
+          </div>
+        </div>
         <p class="field-hint">Marca los días que trabajas. Si tu jornada es partida (mañana + tarde), activa el interruptor.</p>
         <div id="schedule-list" class="schedule-list"></div>
         <div class="field" style="margin-top:1rem;">
