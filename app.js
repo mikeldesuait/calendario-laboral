@@ -149,6 +149,10 @@ function defaultState() {
     festivosExtra: [],
     aplicarCompensacionFestivos: true,
     diasCompensacion: {},
+    // --- Cuadrante diario (opcional, Fase 3) ---
+    // enabled=false => la app usa horario semanal como hasta ahora.
+    // porAño[anio]["YYYY-MM-DD"] = horas (0 = descanso explícito).
+    cuadrante: { enabled: false, porAño: {} },
     // --- Editor de festivos (listas editables por perfil) ---
     festivosYear: 2027,
     festivosNacionales: seedFestivosNacionales(),
@@ -219,6 +223,27 @@ function loadState() {
         }
       });
     }
+    let cuadrante = { enabled: false, porAño: {} };
+    if (parsed.cuadrante && typeof parsed.cuadrante === 'object' && !Array.isArray(parsed.cuadrante)) {
+      cuadrante.enabled = parsed.cuadrante.enabled === true;
+      const src_por = parsed.cuadrante.porAño;
+      if (src_por && typeof src_por === 'object' && !Array.isArray(src_por)) {
+        const clean = {};
+        Object.keys(src_por).forEach(anio => {
+          if (!/^\d{4}$/.test(anio)) return;
+          const dias = src_por[anio];
+          if (!dias || typeof dias !== 'object' || Array.isArray(dias)) return;
+          const cleanDias = {};
+          Object.keys(dias).forEach(iso => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
+            const v = Number(dias[iso]);
+            if (isFinite(v) && v >= 0 && v <= 24) cleanDias[iso] = v;
+          });
+          clean[anio] = cleanDias;
+        });
+        cuadrante.porAño = clean;
+      }
+    }
     return {
       ...def,
       ...parsed,
@@ -237,6 +262,7 @@ function loadState() {
       festivosNacionales,
       festivosAutonomicos,
       festivosLocales,
+      cuadrante,
     };
   } catch { return defaultState(); }
 }
