@@ -729,6 +729,66 @@ function fmtHoras(v) {
 }
 
 // ============================================================
+// CUADRANTE DIARIO (Fase 3)
+// ============================================================
+// El cuadrante es un "override" opcional por día concreto. Si está
+// activo y hay un valor para un día, ese valor manda sobre el horario
+// semanal. Si no, se usa el horario normal (state.schedule/Summer).
+//   - valor 0  => descanso explícito (no laborable)
+//   - valor >0 => horas concretas ese día
+//   - sin entrada => cae al horario semanal
+function cuadranteActivo() {
+  return !!(state.cuadrante && state.cuadrante.enabled === true);
+}
+function _cuadranteMapaAnio(anio) {
+  if (!state.cuadrante || typeof state.cuadrante !== 'object') return null;
+  const mapa = state.cuadrante.porAño;
+  if (!mapa || typeof mapa !== 'object') return null;
+  const y = String(anio);
+  return (mapa[y] && typeof mapa[y] === 'object') ? mapa[y] : null;
+}
+function getHorasCuadrante(iso) {
+  // Devuelve number si hay override ese día; null si no hay (o cuadrante off).
+  if (!cuadranteActivo()) return null;
+  if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const mapa = _cuadranteMapaAnio(iso.slice(0, 4));
+  if (!mapa) return null;
+  if (!Object.prototype.hasOwnProperty.call(mapa, iso)) return null;
+  const v = Number(mapa[iso]);
+  return isFinite(v) && v >= 0 && v <= 24 ? v : null;
+}
+function horasDelDiaEfectivas(iso) {
+  // Horas reales para un día: override del cuadrante si existe;
+  // si no, lo que dicte el horario semanal (invierno/verano).
+  const ov = getHorasCuadrante(iso);
+  if (ov !== null) return ov;
+  const cfg = getScheduleForDate(iso);
+  return cfg ? horasDia(cfg) : 0;
+}
+function setHorasCuadrante(iso, horas) {
+  // horas = number (0..24) => fija override; null => borra el override.
+  if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  if (!state.cuadrante || typeof state.cuadrante !== 'object') {
+    state.cuadrante = { enabled: false, porAño: {} };
+  }
+  const anio = iso.slice(0, 4);
+  if (!state.cuadrante.porAño || typeof state.cuadrante.porAño !== 'object') {
+    state.cuadrante.porAño = {};
+  }
+  const mapa = state.cuadrante.porAño[anio] || (state.cuadrante.porAño[anio] = {});
+  if (horas === null || horas === undefined) {
+    delete mapa[iso];
+    if (Object.keys(mapa).length === 0) delete state.cuadrante.porAño[anio];
+  } else {
+    const v = Number(horas);
+    if (!isFinite(v) || v < 0 || v > 24) return false;
+    mapa[iso] = v;
+  }
+  saveState();
+  if (typeof recalcular === 'function') recalcular();
+  return true;
+}
+// ============================================================
 // CÁLCULO
 // ============================================================
 function _scheduleVigente(iso) {
