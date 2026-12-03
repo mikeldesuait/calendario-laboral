@@ -833,9 +833,8 @@ function recalcular() {
     const total = daysInMonth(currentYear, m);
     for (let d = 1; d <= total; d++) {
       const iso = isoDate(currentYear, m, d);
-      const cfg = getScheduleForDate(iso);
-      if (!cfg.enabled) continue;
-      const h = horasDia(cfg);
+      const h = horasDelDiaEfectivas(iso);
+      if (h <= 0) continue;
       if (festivos.has(iso)) {
         // contar horas de festivo (para saber cuánto aporta cada tipo)
         const tipoF = clasificarFestivo(iso);
@@ -1236,9 +1235,8 @@ function computeStats(from, to) {
   const festivosDias = [];
   for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
     const iso = isoLocal(d);
-    const cfg = getScheduleForDate(iso);
-    if (!cfg.enabled) continue;
-    const h = horasDia(cfg);
+    const h = horasDelDiaEfectivas(iso);
+    if (h <= 0) continue;
     if (festivos.has(iso)) {
       nFestivos += 1;
       festivosDias.push(d.getDate());
@@ -1898,13 +1896,9 @@ function _idxDiaISO(iso) {
 }
 // ¿Es día laborable según el horario vigente para esa fecha?
 function _esLaborable(iso) {
-  const sched = _scheduleParaFecha(iso);
-  const idx = _idxDiaISO(iso);
-  const cfg = sched[idx];
-  if (!cfg) return false;
-  if (!cfg.enabled) return false;
-  // Si tiene horas efectivas > 0, es laborable.
-  return horasDia(cfg) > 0;
+  // Un día es laborable si sus horas efectivas (cuadrante si aplica,
+  // si no horario semanal) son > 0.
+  return horasDelDiaEfectivas(iso) > 0;
 }
 // Suma n días a una fecha ISO.
 function _addDias(iso, n) {
